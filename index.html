@@ -166,7 +166,8 @@ function found() {
 
 /* ---------- Leaderboard ---------- */
 const remote = !!(CONFIG.supabaseUrl && CONFIG.supabaseKey);
-const H = remote ? { apikey: CONFIG.supabaseKey, Authorization: "Bearer " + CONFIG.supabaseKey, "Content-Type": "application/json" } : {};
+const H = remote ? { apikey: CONFIG.supabaseKey, "Content-Type": "application/json" } : {};
+if (remote && CONFIG.supabaseKey.startsWith("eyJ")) H.Authorization = "Bearer " + CONFIG.supabaseKey;
 const lsKey = "board-" + today;
 
 async function getBoard() {
@@ -180,7 +181,11 @@ async function getBoard() {
 async function postScore(row) {
   if (remote) {
     const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/scores`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(row) });
-    if (!r.ok) throw new Error(r.status === 409 ? "That name already has a score today." : "Could not save your score.");
+        if (!r.ok) {
+      if (r.status === 409) throw new Error("That name already has a score today.");
+      let msg = ""; try { msg = (await r.json()).message || ""; } catch {}
+      throw new Error(`Could not save your score (error ${r.status}). ${msg}`);
+    }
   } else {
     const b = await getBoard(); b.push(row);
     b.sort((a, c) => a.clicks - c.clicks || a.seconds - c.seconds);
