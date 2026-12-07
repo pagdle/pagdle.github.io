@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REGA? MA DO STA IL PAG?</title>
+<title>Spot It — the daily hidden image</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--ink:#17202a;--mute:#5d6873;--card:#fff;--line:#d9d5cb;--accent:#1f4fd8;--ok:#15803d;
@@ -39,22 +39,30 @@ button{background:var(--accent);color:#fff;border:0;font-weight:600;cursor:point
 button:disabled{opacity:.6}
 input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 .note{font-size:.8rem;color:var(--mute);margin:12px 0 0}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{background:transparent;color:var(--mute);border:1px solid var(--line);padding:6px 10px;font-size:.85rem}
+.tabs button[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <h1>FIND THE PAG</h1>
+  <h1>Spot it</h1>
   <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Clicks <b id="clicks">0</b></span></div>
 </header>
 
 <section>
   <div id="stage" aria-label="Puzzle image. Click where you think the hidden image is."></div>
-  <p id="hint">Seleziona il Pag</p>
+  <p id="hint">Click the picture where you think the hidden image is.</p>
 </section>
 
 <aside>
-  <h2>Today’s finders</h2>
+  <h2>Leaderboard</h2>
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" data-r="today" aria-selected="true">Today</button>
+    <button type="button" role="tab" data-r="week" aria-selected="false">7 days</button>
+    <button type="button" role="tab" data-r="all" aria-selected="false">All time</button>
+  </div>
   <ol id="board"></ol>
   <p class="empty" id="empty" hidden>Nobody has found it yet. Be the first.</p>
   <form id="form">
@@ -72,8 +80,8 @@ const CONFIG = {
   // Folder in your repo (served by GitHub Pages) with one JSON file per day: puzzles/2026-12-07.json
   puzzleFolder: "puzzles",
   // Optional Supabase leaderboard. Leave empty to use a local-only demo board.
-  supabaseUrl: "https://fylxirygdljfyylglfrw.supabase.co",      // e.g. "https://abcd.supabase.co"
-  supabaseKey: "sb_publishable_6oBP_cB-x4pkfqUzrO-DWw_g6_uwqFt"       // the public "anon" key
+  supabaseUrl: "",      // e.g. "https://abcd.supabase.co"
+  supabaseKey: ""       // the public "anon" key
 };
 /* ---------------------------------------- */
 
@@ -126,6 +134,7 @@ function build() {
   img.alt = "Daily puzzle";
   img.draggable = false;
   img.onload = () => startTimer();
+  img.onerror = () => { $("hint").textContent = `The image could not be loaded from "${puzzle.image}". Check that this exact file name is in that folder.`; };
   img.src = puzzle.image;
   stage.appendChild(img);
 
@@ -166,7 +175,9 @@ function found() {
 
 /* ---------- Leaderboard ---------- */
 const remote = !!(CONFIG.supabaseUrl && CONFIG.supabaseKey);
+if (remote) CONFIG.supabaseUrl = CONFIG.supabaseUrl.trim().replace(/\/rest\/v1\/?$/, "").replace(/\/+$/, "");
 const H = remote ? { apikey: CONFIG.supabaseKey, "Content-Type": "application/json" } : {};
+// Legacy anon keys are JWTs (start with "eyJ") and also go in Authorization; newer publishable keys do not.
 if (remote && CONFIG.supabaseKey.startsWith("eyJ")) H.Authorization = "Bearer " + CONFIG.supabaseKey;
 const lsKey = "board-" + today;
 
@@ -181,7 +192,7 @@ async function getBoard() {
 async function postScore(row) {
   if (remote) {
     const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/scores`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify(row) });
-        if (!r.ok) {
+    if (!r.ok) {
       if (r.status === 409) throw new Error("That name already has a score today.");
       let msg = ""; try { msg = (await r.json()).message || ""; } catch {}
       throw new Error(`Could not save your score (error ${r.status}). ${msg}`);
@@ -193,8 +204,33 @@ async function postScore(row) {
   }
 }
 
+let range = "today";
+
+async function getRows() {
+  if (range === "today" || !remote) return getBoard();
+  const since = range === "week" ? new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10) : "2000-01-01";
+  const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/scores?day=gte.${since}&select=name,day,clicks,seconds&limit=1000`, { headers: H });
+  return r.ok ? r.json() : [];
+}
+
+// 7 days and All time: rank by puzzles found, then fewest average clicks, then fastest average time.
+function rank(rows) {
+  const m = {};
+  rows.forEach(r => {
+    const k = r.name.trim().toLowerCase();
+    const a = m[k] || (m[k] = { name: r.name, n: 0, c: 0, s: 0 });
+    a.n++; a.c += r.clicks; a.s += r.seconds;
+  });
+  return Object.values(m)
+    .map(a => ({ name: a.name, n: a.n, clicks: a.c / a.n, seconds: a.s / a.n }))
+    .sort((a, b) => b.n - a.n || a.clicks - b.clicks || a.seconds - b.seconds)
+    .slice(0, 10);
+}
+
 async function render() {
-  const rows = await getBoard();
+  let rows = await getRows();
+  if (range !== "today") rows = rank(rows);
+  $("empty").textContent = range === "today" ? "Nobody has found it yet. Be the first." : "No scores yet.";
   $("empty").hidden = rows.length > 0;
   const ol = $("board"); ol.textContent = "";
   rows.forEach((r, i) => {
@@ -202,7 +238,9 @@ async function render() {
     const n = document.createElement("span"); n.textContent = i + 1;
     const name = document.createElement("span"); name.textContent = r.name;
     const sc = document.createElement("span");
-    sc.innerHTML = `${r.clicks} <em>click${r.clicks === 1 ? "" : "s"}</em> · ${fmt(r.seconds)}`;
+    sc.innerHTML = range === "today"
+      ? `${r.clicks} <em>click${r.clicks === 1 ? "" : "s"}</em> · ${fmt(r.seconds)}`
+      : `${r.n} <em>found</em> · ${r.clicks.toFixed(1)} <em>avg clicks</em>`;
     li.append(n, name, sc); ol.appendChild(li);
   });
 }
@@ -228,6 +266,11 @@ $("form").addEventListener("submit", async e => {
   puzzle = await loadPuzzle();
   if (puzzle.demo) $("mode").textContent += " Sample puzzle shown. Reason: " + puzzle.why;
   build(); render();
+  document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+    range = b.dataset.r;
+    document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
+    render();
+  }));
 })();
 </script>
 </body>
