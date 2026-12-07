@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Spot It — the daily hidden image</title>
+<title>REGA? DO STA IL PAG</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--ink:#17202a;--mute:#5d6873;--card:#fff;--line:#d9d5cb;--accent:#1f4fd8;--ok:#15803d;
@@ -48,28 +48,28 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
 <body>
 <main>
 <header>
-  <h1>Spot it</h1>
+  <h1>FIND THE PAG</h1>
   <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Guesses <b id="clicks">0</b></span><span>Score <b id="score">1000</b></span></div>
 </header>
 
 <section>
   <div id="stage" aria-label="Puzzle image. Click where you think the hidden image is."></div>
-  <p id="hint">Click the picture where you think the hidden image is.</p>
+  <p id="hint">Clicka il pag nascosto.</p>
 </section>
 
 <aside>
-  <h2>Leaderboard</h2>
+  <h2>Classifica</h2>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-r="today" aria-selected="true">Today</button>
-    <button type="button" role="tab" data-r="week" aria-selected="false">7 days</button>
-    <button type="button" role="tab" data-r="all" aria-selected="false">All time</button>
+    <button type="button" role="tab" data-r="today" aria-selected="true">Di Oggi</button>
+    <button type="button" role="tab" data-r="week" aria-selected="false">Settimanale</button>
+    <button type="button" role="tab" data-r="all" aria-selected="false">Di Sempre</button>
   </div>
   <ol id="board"></ol>
-  <p class="empty" id="empty" hidden>Nobody has found it yet. Be the first.</p>
+  <p class="empty" id="empty" hidden>Nessuno l'ha ancora trovato... Rega?</p>
   <form id="form">
     <strong id="win"></strong>
     <input id="name" maxlength="20" placeholder="Your name" required autocomplete="nickname">
-    <button id="send">Post my score</button>
+    <button id="send">Pubblica il mio punteggio</button>
   </form>
   <p class="note" id="mode"></p>
 </aside>
@@ -81,8 +81,8 @@ const CONFIG = {
   // Folder in your repo (served by GitHub Pages) with one JSON file per day: puzzles/2026-12-07.json
   puzzleFolder: "puzzles",
   // Optional Supabase leaderboard. Leave empty to use a local-only demo board.
-  supabaseUrl: "",      // e.g. "https://abcd.supabase.co"
-  supabaseKey: "",      // the public "anon" key
+  supabaseUrl: "https://fylxirygdljfyylglfrw.supabase.co/",      // e.g. "https://abcd.supabase.co"
+  supabaseKey: "sb_publishable_6oBP_cB-x4pkfqUzrO-DWw_g6_uwqFt",      // the public "anon" key
   // Scoring: start points, minus a penalty per wrong guess, minus 1 point every N seconds
   startPoints: 1000,
   wrongGuessPenalty: 50,
