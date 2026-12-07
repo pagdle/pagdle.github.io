@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REGA DO STA IL PAG?</title>
+<title>Spot It — the daily hidden image</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--ink:#17202a;--mute:#5d6873;--card:#fff;--line:#d9d5cb;--accent:#1f4fd8;--ok:#15803d;
@@ -24,6 +24,7 @@ h1{margin:0;font-size:clamp(2rem,5vw,3.2rem);font-weight:800;letter-spacing:-.03
 @media (prefers-reduced-motion:reduce){.miss{animation:none;opacity:0}}
 #ring{position:absolute;border:4px solid var(--ok);border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;box-shadow:0 0 0 9999px rgba(0,0,0,.45)}
 #hint{color:var(--mute);margin:10px 2px 0;min-height:1.5em}
+li span:last-child{text-align:right}
 aside{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;align-self:start}
 h2{margin:0 0 10px;font-size:1.15rem}
 ol{margin:0;padding:0;list-style:none}
@@ -47,8 +48,8 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
 <body>
 <main>
 <header>
-  <h1>FIND THE PAG</h1>
-  <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Clicks <b id="clicks">0</b></span></div>
+  <h1>Spot it</h1>
+  <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Guesses <b id="clicks">0</b></span><span>Score <b id="score">1000</b></span></div>
 </header>
 
 <section>
@@ -80,8 +81,15 @@ const CONFIG = {
   // Folder in your repo (served by GitHub Pages) with one JSON file per day: puzzles/2026-12-07.json
   puzzleFolder: "puzzles",
   // Optional Supabase leaderboard. Leave empty to use a local-only demo board.
-  supabaseUrl: "https://fylxirygdljfyylglfrw.supabase.co/",      // e.g. "https://abcd.supabase.co"
-  supabaseKey: "sb_publishable_6oBP_cB-x4pkfqUzrO-DWw_g6_uwqFt"       // the public "anon" key
+  supabaseUrl: "",      // e.g. "https://abcd.supabase.co"
+  supabaseKey: "",      // the public "anon" key
+  // Scoring: start points, minus a penalty per wrong guess, minus 1 point every N seconds
+  startPoints: 1000,
+  wrongGuessPenalty: 50,
+  secondsPerPoint: 5,
+  // Lock after a wrong guess: starts at lockSeconds, grows by lockIncrease with each further wrong guess
+  lockSeconds: 2,
+  lockIncrease: 0.5
 };
 /* ---------------------------------------- */
 
@@ -89,6 +97,8 @@ const $ = id => document.getElementById(id);
 const today = new Date().toISOString().slice(0, 10); // UTC day, same for everyone
 $("day").textContent = today;
 
+const score = (guesses, secs) => Math.max(0, CONFIG.startPoints - CONFIG.wrongGuessPenalty * (guesses - 1) - Math.floor(secs / CONFIG.secondsPerPoint));
+let locked = false;
 let puzzle, clicks = 0, start = null, timer = null, done = false, seconds = 0;
 
 /* Demo puzzle used when no file exists for today, so the page works out of the box. */
@@ -124,6 +134,7 @@ function startTimer() {
   timer = setInterval(() => {
     seconds = Math.floor((Date.now() - start) / 1000);
     $("time").textContent = fmt(seconds);
+    $("score").textContent = score(clicks + 1, seconds);
   }, 250);
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -140,17 +151,21 @@ function build() {
 
   stage.addEventListener("pointerdown", e => {
     if (done || !start) return;
+    if (locked) { $("hint").textContent = "Wait a moment before your next guess."; return; }
     const b = stage.getBoundingClientRect();
     const px = (e.clientX - b.left) / b.width * 100;
     const py = (e.clientY - b.top) / b.height * 100;
     clicks++; $("clicks").textContent = clicks;
+    $("score").textContent = score(clicks + 1, seconds);
     // Radius is a % of image width; compare in pixels so the hit area is round.
     const dx = (px - puzzle.x) / 100 * b.width, dy = (py - puzzle.y) / 100 * b.height;
-    if (Math.hypot(dx, dy) <= puzzle.r / 100 * b.width) return found(px, py);
+    if (Math.hypot(dx, dy) <= puzzle.r / 100 * b.width) return found();
+    const wait = CONFIG.lockSeconds + CONFIG.lockIncrease * (clicks - 1); // clicks = wrong guesses so far
+    locked = true; setTimeout(() => { locked = false; }, wait * 1000);
     const m = document.createElement("div");
     m.className = "miss"; m.style.left = px + "%"; m.style.top = py + "%";
     stage.appendChild(m); setTimeout(() => m.remove(), 1300);
-    $("hint").textContent = hot(Math.hypot(dx, dy) / b.width * 100);
+    $("hint").textContent = hot(Math.hypot(dx, dy) / b.width * 100) + ` That guess cost ${CONFIG.wrongGuessPenalty} points. Next guess in ${wait}s.`;
   });
 }
 
@@ -162,12 +177,14 @@ function found() {
   done = true; clearInterval(timer);
   seconds = Math.floor((Date.now() - start) / 1000);
   $("time").textContent = fmt(seconds);
+  const pts = score(clicks, seconds);
+  $("score").textContent = pts;
   const ring = document.createElement("div");
   ring.id = "ring";
   ring.style.cssText = `left:${puzzle.x}%;top:${puzzle.y}%;width:${puzzle.r * 2}%;aspect-ratio:1`;
   $("stage").appendChild(ring);
-  $("hint").textContent = `Found it in ${fmt(seconds)} with ${clicks} click${clicks === 1 ? "" : "s"}.`;
-  $("win").textContent = `You found it! ${fmt(seconds)}, ${clicks} click${clicks === 1 ? "" : "s"}`;
+  $("hint").textContent = `Found it in ${fmt(seconds)} with ${clicks} guess${clicks === 1 ? "" : "es"}: ${pts} points.`;
+  $("win").textContent = `You found it! ${pts} points`;
   if (localStorage.getItem("posted-" + today)) return;
   $("form").classList.add("on");
   $("name").value = localStorage.getItem("name") || "";
@@ -183,7 +200,7 @@ const lsKey = "board-" + today;
 
 async function getBoard() {
   if (remote) {
-    const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/scores?day=eq.${today}&order=clicks.asc,seconds.asc&limit=10`, { headers: H });
+    const r = await fetch(`${CONFIG.supabaseUrl}/rest/v1/scores?day=eq.${today}&select=name,day,clicks,seconds&limit=200`, { headers: H });
     return r.ok ? r.json() : [];
   }
   try { return JSON.parse(localStorage.getItem(lsKey)) || []; } catch { return []; }
@@ -199,8 +216,7 @@ async function postScore(row) {
     }
   } else {
     const b = await getBoard(); b.push(row);
-    b.sort((a, c) => a.clicks - c.clicks || a.seconds - c.seconds);
-    localStorage.setItem(lsKey, JSON.stringify(b.slice(0, 10)));
+    localStorage.setItem(lsKey, JSON.stringify(b));
   }
 }
 
@@ -213,23 +229,22 @@ async function getRows() {
   return r.ok ? r.json() : [];
 }
 
-// 7 days and All time: rank by puzzles found, then fewest average clicks, then fastest average time.
+// 7 days and All time: rank by total points, then by puzzles found.
 function rank(rows) {
   const m = {};
   rows.forEach(r => {
     const k = r.name.trim().toLowerCase();
-    const a = m[k] || (m[k] = { name: r.name, n: 0, c: 0, s: 0 });
-    a.n++; a.c += r.clicks; a.s += r.seconds;
+    const a = m[k] || (m[k] = { name: r.name, n: 0, pts: 0 });
+    a.n++; a.pts += score(r.clicks, r.seconds);
   });
-  return Object.values(m)
-    .map(a => ({ name: a.name, n: a.n, clicks: a.c / a.n, seconds: a.s / a.n }))
-    .sort((a, b) => b.n - a.n || a.clicks - b.clicks || a.seconds - b.seconds)
-    .slice(0, 10);
+  return Object.values(m).sort((a, b) => b.pts - a.pts || b.n - a.n).slice(0, 10);
 }
 
 async function render() {
   let rows = await getRows();
-  if (range !== "today") rows = rank(rows);
+  rows = range === "today"
+    ? rows.map(r => ({ ...r, pts: score(r.clicks, r.seconds) })).sort((a, b) => b.pts - a.pts || a.seconds - b.seconds).slice(0, 10)
+    : rank(rows);
   $("empty").textContent = range === "today" ? "Nobody has found it yet. Be the first." : "No scores yet.";
   $("empty").hidden = rows.length > 0;
   const ol = $("board"); ol.textContent = "";
@@ -239,8 +254,8 @@ async function render() {
     const name = document.createElement("span"); name.textContent = r.name;
     const sc = document.createElement("span");
     sc.innerHTML = range === "today"
-      ? `${r.clicks} <em>click${r.clicks === 1 ? "" : "s"}</em> · ${fmt(r.seconds)}`
-      : `${r.n} <em>found</em> · ${r.clicks.toFixed(1)} <em>avg clicks</em>`;
+      ? `${r.pts.toLocaleString("en-US")} <em>pts</em><br><em>${r.clicks} guess${r.clicks === 1 ? "" : "es"} · ${fmt(r.seconds)}</em>`
+      : `${r.pts.toLocaleString("en-US")} <em>pts</em><br><em>${r.n} found</em>`;
     li.append(n, name, sc); ol.appendChild(li);
   });
 }
