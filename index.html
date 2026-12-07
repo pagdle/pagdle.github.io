@@ -130,7 +130,7 @@ function build() {
   stage.appendChild(img);
 
   stage.addEventListener("pointerdown", e => {
-    if (done) return;
+    if (done || !start) return;
     const b = stage.getBoundingClientRect();
     const px = (e.clientX - b.left) / b.width * 100;
     const py = (e.clientY - b.top) / b.height * 100;
