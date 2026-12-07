@@ -202,7 +202,7 @@ async function render() {
     const n = document.createElement("span"); n.textContent = i + 1;
     const name = document.createElement("span"); name.textContent = r.name;
     const sc = document.createElement("span");
-    sc.innerHTML = `${r.clicks} <em>clicks</em> · ${fmt(r.seconds)}`;
+    sc.innerHTML = `${r.clicks} <em>click${r.clicks === 1 ? "" : "s"}</em> · ${fmt(r.seconds)}`;
     li.append(n, name, sc); ol.appendChild(li);
   });
 }
