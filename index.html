@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REGA? DO STA IL PAG</title>
+<title>Spot It — the daily hidden image</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--ink:#17202a;--mute:#5d6873;--card:#fff;--line:#d9d5cb;--accent:#1f4fd8;--ok:#15803d;
@@ -17,8 +17,17 @@ header{grid-column:1/-1;display:flex;justify-content:space-between;align-items:e
 h1{margin:0;font-size:clamp(2rem,5vw,3.2rem);font-weight:800;letter-spacing:-.03em;line-height:1}
 .stats{display:flex;gap:20px;color:var(--mute);font-size:.95rem}
 .stats b{color:var(--ink);font-variant-numeric:tabular-nums}
-#stage{position:relative;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:crosshair;touch-action:manipulation}
-#stage img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+#stage{position:relative;border-radius:10px;overflow:hidden;background:var(--card);border:1px solid var(--line);cursor:crosshair;touch-action:manipulation;user-select:none}
+#view{position:relative;transform-origin:0 0;will-change:transform}
+#view img{display:block;width:100%;height:auto;user-select:none;-webkit-user-drag:none}
+[hidden]{display:none!important}
+.target{display:flex;gap:14px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:12px}
+.target img{height:72px;width:auto;max-width:45%;border-radius:8px;object-fit:contain;background:var(--bg)}
+.target strong{font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--mute)}
+.target p{margin:2px 0 0;font-size:1.1rem}
+.bar{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.bar button{background:var(--card);color:var(--ink);border:1px solid var(--line);min-width:44px;min-height:44px}
+.bar #pity{background:var(--accent);color:#fff;border-color:var(--accent);margin-left:auto}
 .miss{position:absolute;width:22px;height:22px;margin:-11px;border:2px solid var(--accent);border-radius:50%;opacity:.7;pointer-events:none;animation:fade 1.2s forwards}
 @keyframes fade{to{opacity:0;transform:scale(1.6)}}
 @media (prefers-reduced-motion:reduce){.miss{animation:none;opacity:0}}
@@ -48,28 +57,38 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
 <body>
 <main>
 <header>
-  <h1>FIND THE PAG</h1>
+  <h1>Spot it</h1>
   <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Guesses <b id="clicks">0</b></span><span>Score <b id="score">1000</b></span></div>
 </header>
 
 <section>
-  <div id="stage" aria-label="Puzzle image. Click where you think the hidden image is."></div>
-  <p id="hint">Clicka il pag nascosto.</p>
+  <div id="target" class="target" hidden>
+    <img id="targetImg" alt="" hidden>
+    <div><strong>Find this</strong><p id="clue"></p></div>
+  </div>
+  <div id="stage" aria-label="Puzzle image. Click where you think the hidden image is."><div id="view"></div></div>
+  <div class="bar">
+    <button type="button" id="zout" aria-label="Zoom out">−</button>
+    <button type="button" id="zin" aria-label="Zoom in">+</button>
+    <button type="button" id="zreset">Reset</button>
+    <button type="button" id="pity" disabled></button>
+  </div>
+  <p id="hint">Click the picture where you think the hidden image is.</p>
 </section>
 
 <aside>
-  <h2>Classifica</h2>
+  <h2>Leaderboard</h2>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-r="today" aria-selected="true">Di Oggi</button>
-    <button type="button" role="tab" data-r="week" aria-selected="false">Settimanale</button>
-    <button type="button" role="tab" data-r="all" aria-selected="false">Di Sempre</button>
+    <button type="button" role="tab" data-r="today" aria-selected="true">Today</button>
+    <button type="button" role="tab" data-r="week" aria-selected="false">7 days</button>
+    <button type="button" role="tab" data-r="all" aria-selected="false">All time</button>
   </div>
   <ol id="board"></ol>
-  <p class="empty" id="empty" hidden>Nessuno l'ha ancora trovato... Rega?</p>
+  <p class="empty" id="empty" hidden>Nobody has found it yet. Be the first.</p>
   <form id="form">
     <strong id="win"></strong>
     <input id="name" maxlength="20" placeholder="Your name" required autocomplete="nickname">
-    <button id="send">Pubblica il mio punteggio</button>
+    <button id="send">Post my score</button>
   </form>
   <p class="note" id="mode"></p>
 </aside>
@@ -81,15 +100,20 @@ const CONFIG = {
   // Folder in your repo (served by GitHub Pages) with one JSON file per day: puzzles/2026-12-07.json
   puzzleFolder: "puzzles",
   // Optional Supabase leaderboard. Leave empty to use a local-only demo board.
-  supabaseUrl: "https://fylxirygdljfyylglfrw.supabase.co/",      // e.g. "https://abcd.supabase.co"
-  supabaseKey: "sb_publishable_6oBP_cB-x4pkfqUzrO-DWw_g6_uwqFt",      // the public "anon" key
+  supabaseUrl: "",      // e.g. "https://abcd.supabase.co"
+  supabaseKey: "",      // the public "anon" key
   // Scoring: start points, minus a penalty per wrong guess, minus 1 point every N seconds
   startPoints: 1000,
   wrongGuessPenalty: 50,
   secondsPerPoint: 5,
   // Lock after a wrong guess: starts at lockSeconds, grows by lockIncrease with each further wrong guess
   lockSeconds: 2,
-  lockIncrease: 0.5
+  lockIncrease: 0.5,
+  maxZoom: 5,
+  // "Pity" hint: unlocks after pitySeconds, zooms to roughly where the answer is, and counts as pityGuessCost wrong guesses
+  pitySeconds: 120,
+  pityZoom: 3,
+  pityGuessCost: 1
 };
 /* ---------------------------------------- */
 
@@ -99,6 +123,7 @@ $("day").textContent = today;
 
 const score = (guesses, secs) => Math.max(0, CONFIG.startPoints - CONFIG.wrongGuessPenalty * (guesses - 1) - Math.floor(secs / CONFIG.secondsPerPoint));
 let locked = false;
+let wrong = 0, pityUsed = false;
 let puzzle, clicks = 0, start = null, timer = null, done = false, seconds = 0;
 
 /* Demo puzzle used when no file exists for today, so the page works out of the box. */
@@ -112,7 +137,7 @@ function demoPuzzle() {
   }
   const x = 8 + rnd() * 84, y = 10 + rnd() * 80;
   svg += `<path d="M0-18 5-6 18-5 8 4 11 17 0 10-11 17-8 4-18-5-5-6Z" transform="translate(${x*10} ${y*6.4}) scale(.9)" fill="#d4a017"/></svg>`;
-  return { image: "data:image/svg+xml;utf8," + encodeURIComponent(svg), x, y, r: 3.5, demo: true };
+  return { image: "data:image/svg+xml;utf8," + encodeURIComponent(svg), x, y, r: 3.5, clue: "A small golden star", demo: true };
 }
 
 async function loadPuzzle() {
@@ -135,38 +160,130 @@ function startTimer() {
     seconds = Math.floor((Date.now() - start) / 1000);
     $("time").textContent = fmt(seconds);
     $("score").textContent = score(clicks + 1, seconds);
+    updatePity();
   }, 250);
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+/* ---------- Zoom and pan ---------- */
+const view = { z: 1, x: 0, y: 0 };
+function applyView(smooth) {
+  const st = $("stage"), v = $("view");
+  const W = st.clientWidth, H = v.offsetHeight;
+  view.x = Math.min(0, Math.max(W - W * view.z, view.x));
+  view.y = Math.min(0, Math.max(H - H * view.z, view.y));
+  v.style.transition = smooth ? "transform .35s ease" : "none";
+  v.style.transform = `translate(${view.x}px,${view.y}px) scale(${view.z})`;
+  st.style.touchAction = view.z > 1 ? "none" : "manipulation"; // when zoomed, one finger pans instead of scrolling the page
+}
+function zoomTo(z, cx, cy) { // cx, cy: a point in the stage (pixels) that stays put
+  z = Math.min(CONFIG.maxZoom, Math.max(1, z));
+  view.x = cx - (cx - view.x) * z / view.z;
+  view.y = cy - (cy - view.y) * z / view.z;
+  view.z = z; applyView(true);
+}
+function zoomBy(f) { zoomTo(view.z * f, $("stage").clientWidth / 2, $("view").offsetHeight / 2); }
+
+/* ---------- Pity hint ---------- */
+function updatePity() {
+  const b = $("pity");
+  if (done) { b.disabled = true; return; }
+  if (pityUsed) { b.disabled = true; b.textContent = "Hint used"; return; }
+  const left = CONFIG.pitySeconds - seconds;
+  const cost = CONFIG.pityGuessCost ? ` (+${CONFIG.pityGuessCost} guess)` : "";
+  b.disabled = left > 0 || !start;
+  b.textContent = left > 0 ? `Hint in ${fmt(left)}` : `Need a hint?${cost}`;
+}
+function usePity() {
+  if (pityUsed || done || seconds < CONFIG.pitySeconds) return;
+  pityUsed = true;
+  const z = CONFIG.pityZoom, W = $("stage").clientWidth, H = $("view").offsetHeight;
+  const half = 50 / z * 0.6; // the answer lands somewhere inside the view, not in the exact centre
+  const cx = puzzle.x + (Math.random() * 2 - 1) * half;
+  const cy = puzzle.y + (Math.random() * 2 - 1) * half;
+  view.z = z; view.x = W / 2 - cx / 100 * W * z; view.y = H / 2 - cy / 100 * H * z;
+  applyView(true);
+  clicks += CONFIG.pityGuessCost;
+  $("clicks").textContent = clicks;
+  $("score").textContent = score(clicks + 1, seconds);
+  $("hint").textContent = "The hidden image is somewhere in this part of the picture." + (CONFIG.pityGuessCost ? ` The hint cost ${CONFIG.pityGuessCost} guess.` : "");
+  updatePity();
+}
+
+/* ---------- Guessing ---------- */
+function guess(cx, cy) {
+  if (done || !start) return;
+  if (locked) { $("hint").textContent = "Wait a moment before your next guess."; return; }
+  const v = $("view"), b = v.getBoundingClientRect();
+  const px = (cx - b.left) / b.width * 100, py = (cy - b.top) / b.height * 100;
+  if (px < 0 || px > 100 || py < 0 || py > 100) return;
+  clicks++; $("clicks").textContent = clicks;
+  $("score").textContent = score(clicks + 1, seconds);
+  // Radius is a % of image width; compare in pixels so the hit area is round.
+  const dx = (px - puzzle.x) / 100 * b.width, dy = (py - puzzle.y) / 100 * b.height;
+  if (Math.hypot(dx, dy) <= puzzle.r / 100 * b.width) return found();
+  wrong++;
+  const wait = CONFIG.lockSeconds + CONFIG.lockIncrease * (wrong - 1);
+  locked = true; setTimeout(() => { locked = false; }, wait * 1000);
+  const m = document.createElement("div");
+  m.className = "miss"; m.style.left = px + "%"; m.style.top = py + "%";
+  v.appendChild(m); setTimeout(() => m.remove(), 1300);
+  $("hint").textContent = hot(Math.hypot(dx, dy) / b.width * 100) + ` That guess cost ${CONFIG.wrongGuessPenalty} points. Next guess in ${wait}s.`;
+}
 
 function build() {
   const stage = $("stage");
   const img = new Image();
   img.alt = "Daily puzzle";
   img.draggable = false;
-  img.onload = () => startTimer();
+  img.onload = () => { startTimer(); updatePity(); };
   img.onerror = () => { $("hint").textContent = `The image could not be loaded from "${puzzle.image}". Check that this exact file name is in that folder.`; };
   img.src = puzzle.image;
-  stage.appendChild(img);
+  $("view").appendChild(img);
 
+  // A guess is a single, still tap. Pinching or dragging never counts as one.
+  const SLOP = 8, ptrs = new Map();
+  let g = null;
   stage.addEventListener("pointerdown", e => {
-    if (done || !start) return;
-    if (locked) { $("hint").textContent = "Wait a moment before your next guess."; return; }
-    const b = stage.getBoundingClientRect();
-    const px = (e.clientX - b.left) / b.width * 100;
-    const py = (e.clientY - b.top) / b.height * 100;
-    clicks++; $("clicks").textContent = clicks;
-    $("score").textContent = score(clicks + 1, seconds);
-    // Radius is a % of image width; compare in pixels so the hit area is round.
-    const dx = (px - puzzle.x) / 100 * b.width, dy = (py - puzzle.y) / 100 * b.height;
-    if (Math.hypot(dx, dy) <= puzzle.r / 100 * b.width) return found();
-    const wait = CONFIG.lockSeconds + CONFIG.lockIncrease * (clicks - 1); // clicks = wrong guesses so far
-    locked = true; setTimeout(() => { locked = false; }, wait * 1000);
-    const m = document.createElement("div");
-    m.className = "miss"; m.style.left = px + "%"; m.style.top = py + "%";
-    stage.appendChild(m); setTimeout(() => m.remove(), 1300);
-    $("hint").textContent = hot(Math.hypot(dx, dy) / b.width * 100) + ` That guess cost ${CONFIG.wrongGuessPenalty} points. Next guess in ${wait}s.`;
+    try { stage.setPointerCapture(e.pointerId); } catch {}
+    ptrs.set(e.pointerId, 1);
+    if (ptrs.size === 1) g = { moved: 0, multi: false, sx: e.clientX, sy: e.clientY, lx: e.clientX, ly: e.clientY };
+    else if (g) g.multi = true;
   });
+  stage.addEventListener("pointermove", e => {
+    if (!g || ptrs.size !== 1 || !ptrs.has(e.pointerId)) return;
+    const dx = e.clientX - g.lx, dy = e.clientY - g.ly;
+    g.lx = e.clientX; g.ly = e.clientY;
+    g.moved = Math.max(g.moved, Math.hypot(e.clientX - g.sx, e.clientY - g.sy));
+    if (view.z > 1 && g.moved > SLOP) { view.x += dx; view.y += dy; applyView(false); }
+  });
+  stage.addEventListener("pointerup", e => {
+    ptrs.delete(e.pointerId);
+    if (!g || ptrs.size) return;
+    const tap = !g.multi && g.moved < SLOP;
+    g = null;
+    if (tap) guess(e.clientX, e.clientY);
+  });
+  stage.addEventListener("pointercancel", e => { ptrs.delete(e.pointerId); if (!ptrs.size) g = null; });
+
+  $("zin").addEventListener("click", () => zoomBy(1.5));
+  $("zout").addEventListener("click", () => zoomBy(1 / 1.5));
+  $("zreset").addEventListener("click", () => zoomTo(1, 0, 0));
+  $("pity").addEventListener("click", usePity);
+  window.addEventListener("resize", () => applyView(false));
+}
+
+function showTarget() {
+  if (!puzzle.target && !puzzle.clue) return;
+  $("target").hidden = false;
+  $("clue").textContent = puzzle.clue || "";
+  if (puzzle.target) {
+    const i = $("targetImg");
+    i.alt = puzzle.clue || "The image to find";
+    i.onerror = () => { i.hidden = true; };
+    i.src = `${CONFIG.puzzleFolder}/${puzzle.target}`;
+    i.hidden = false;
+  }
 }
 
 function hot(d) { // d = distance as % of image width
@@ -182,7 +299,8 @@ function found() {
   const ring = document.createElement("div");
   ring.id = "ring";
   ring.style.cssText = `left:${puzzle.x}%;top:${puzzle.y}%;width:${puzzle.r * 2}%;aspect-ratio:1`;
-  $("stage").appendChild(ring);
+  $("view").appendChild(ring);
+  updatePity();
   $("hint").textContent = `Found it in ${fmt(seconds)} with ${clicks} guess${clicks === 1 ? "" : "es"}: ${pts} points.`;
   $("win").textContent = `You found it! ${pts} points`;
   if (localStorage.getItem("posted-" + today)) return;
@@ -280,7 +398,7 @@ $("form").addEventListener("submit", async e => {
   $("mode").textContent = remote ? "" : "Demo mode: scores are stored only in this browser until you add Supabase in CONFIG.";
   puzzle = await loadPuzzle();
   if (puzzle.demo) $("mode").textContent += " Sample puzzle shown. Reason: " + puzzle.why;
-  build(); render();
+  showTarget(); build(); render();
   document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
     range = b.dataset.r;
     document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-selected", x === b));
