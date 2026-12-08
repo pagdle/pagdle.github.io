@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REGA? DO STA IL PAG?</title>
+<title>Spot It — the daily hidden image</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap">
 <style>
 :root{--bg:#f3f1ec;--ink:#17202a;--mute:#5d6873;--card:#fff;--line:#d9d5cb;--accent:#1f4fd8;--ok:#15803d;
@@ -57,14 +57,14 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
 <body>
 <main>
 <header>
-  <h1>FIND THE PAG</h1>
-  <div class="stats"><span>Oggi<b id="day"></b></span><span>Tempo<b id="time">0:00</b></span><span>Tentativi<b id="clicks">0</b></span><span>Score <b id="score">1000</b></span></div>
+  <h1>Spot it</h1>
+  <div class="stats"><span>Today <b id="day"></b></span><span>Time <b id="time">0:00</b></span><span>Guesses <b id="clicks">0</b></span><span>Score <b id="score">1000</b></span></div>
 </header>
 
 <section>
   <div id="target" class="target" hidden>
     <img id="targetImg" alt="" hidden>
-    <div><strong>PAG DEL GIORNO</strong><p id="clue"></p></div>
+    <div><strong>Find this</strong><p id="clue"></p></div>
   </div>
   <div id="stage" aria-label="Puzzle image. Click where you think the hidden image is."><div id="view"></div></div>
   <div class="bar">
@@ -73,22 +73,22 @@ input:focus-visible,button:focus-visible{outline:3px solid var(--accent);outline
     <button type="button" id="zreset">Reset</button>
     <button type="button" id="pity" disabled></button>
   </div>
-  <p id="hint">Clicka il Pag nascosto</p>
+  <p id="hint">Click the picture where you think the hidden image is.</p>
 </section>
 
 <aside>
-  <h2>Classifica</h2>
+  <h2>Leaderboard</h2>
   <div class="tabs" role="tablist">
-    <button type="button" role="tab" data-r="today" aria-selected="true">Giornaliera</button>
-    <button type="button" role="tab" data-r="week" aria-selected="false">Settimanale</button>
-    <button type="button" role="tab" data-r="all" aria-selected="false">Di Sempre</button>
+    <button type="button" role="tab" data-r="today" aria-selected="true">Today</button>
+    <button type="button" role="tab" data-r="week" aria-selected="false">7 days</button>
+    <button type="button" role="tab" data-r="all" aria-selected="false">All time</button>
   </div>
   <ol id="board"></ol>
-  <p class="empty" id="empty" hidden>DO STA ER PAG??</p>
+  <p class="empty" id="empty" hidden>Nobody has found it yet. Be the first.</p>
   <form id="form">
     <strong id="win"></strong>
     <input id="name" maxlength="20" placeholder="Your name" required autocomplete="nickname">
-    <button id="send">Pubblica Punteggio</button>
+    <button id="send">Post my score</button>
   </form>
   <p class="note" id="mode"></p>
 </aside>
@@ -100,19 +100,19 @@ const CONFIG = {
   // Folder in your repo (served by GitHub Pages) with one JSON file per day: puzzles/2026-12-07.json
   puzzleFolder: "puzzles",
   // Optional Supabase leaderboard. Leave empty to use a local-only demo board.
-  supabaseUrl: "https://fylxirygdljfyylglfrw.supabase.co/",      // e.g. "https://abcd.supabase.co"
-  supabaseKey: "sb_publishable_6oBP_cB-x4pkfqUzrO-DWw_g6_uwqFt",      // the public "anon" key
+  supabaseUrl: "",      // e.g. "https://abcd.supabase.co"
+  supabaseKey: "",      // the public "anon" key
   // Scoring: start points, minus a penalty per wrong guess, minus 1 point every N seconds
   startPoints: 1000,
   wrongGuessPenalty: 50,
-  secondsPerPoint: 2,
+  secondsPerPoint: 5,
   // Lock after a wrong guess: starts at lockSeconds, grows by lockIncrease with each further wrong guess
   lockSeconds: 2,
   lockIncrease: 0.5,
   maxZoom: 5,
   // "Pity" hint: unlocks after pitySeconds, zooms to roughly where the answer is, and counts as pityGuessCost wrong guesses
-  pitySeconds: 120,   // TESTING value; the real default is 120
-  pityZoom: 2,
+  pitySeconds: 10,   // TESTING value; the real default is 120
+  pityZoom: 3,
   pityGuessCost: 1,
   pityRoom: 0.3     // after the hint, how far players can drag beyond the hint view (0.3 = 30% of the view size on each side)
 };
@@ -123,9 +123,25 @@ const today = new Date().toISOString().slice(0, 10); // UTC day, same for everyo
 $("day").textContent = today;
 
 const score = (guesses, secs) => Math.max(0, CONFIG.startPoints - CONFIG.wrongGuessPenalty * (guesses - 1) - Math.floor(secs / CONFIG.secondsPerPoint));
-let locked = false;
 let wrong = 0, pityUsed = false;
 let puzzle, clicks = 0, start = null, timer = null, done = false, seconds = 0;
+
+/* ---------- Remember progress so a refresh can't reset the timer or the guesses ---------- */
+const SKEY = "spot-state-" + today;
+let lockUntil = 0, pityPos = null;
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(SKEY)); } catch {}
+function saveState() {
+  try { localStorage.setItem(SKEY, JSON.stringify({ p: puzzle.image, start, clicks, wrong, lockUntil, pity: pityPos, done, seconds })); } catch {}
+}
+function restore() {
+  if (!saved || saved.p !== puzzle.image) { saved = null; return; }
+  start = saved.start; clicks = saved.clicks || 0; wrong = saved.wrong || 0;
+  lockUntil = saved.lockUntil || 0; pityPos = saved.pity || null; pityUsed = !!pityPos;
+  $("clicks").textContent = clicks;
+  $("score").textContent = score(clicks + 1, Math.floor((Date.now() - start) / 1000));
+  if (!saved.done) $("hint").textContent = "Welcome back. Your timer kept running while you were away.";
+}
 
 /* Demo puzzle used when no file exists for today, so the page works out of the box. */
 function demoPuzzle() {
@@ -155,14 +171,17 @@ async function loadPuzzle() {
 }
 
 function startTimer() {
-  if (start) return;
-  start = Date.now();
-  timer = setInterval(() => {
+  if (timer) return;
+  if (!start) start = Date.now();
+  saveState();
+  const tick = () => {
     seconds = Math.floor((Date.now() - start) / 1000);
     $("time").textContent = fmt(seconds);
     $("score").textContent = score(clicks + 1, seconds);
     updatePity();
-  }, 250);
+  };
+  tick();
+  timer = setInterval(tick, 250);
 }
 const fmt = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
@@ -201,41 +220,46 @@ function updatePity() {
   b.disabled = left > 0 || !start;
   b.textContent = left > 0 ? `Hint in ${fmt(left)}` : `Need a hint?${cost}`;
 }
-function usePity() {
-  if (pityUsed || done || seconds < CONFIG.pitySeconds) return;
-  pityUsed = true;
+function showPityView(cx, cy) {
   const z = CONFIG.pityZoom, W = $("stage").clientWidth, H = $("view").offsetHeight;
-  const half = 50 / z * 0.6; // the answer lands somewhere inside the view, not in the exact centre
-  const cx = puzzle.x + (Math.random() * 2 - 1) * half;
-  const cy = puzzle.y + (Math.random() * 2 - 1) * half;
   view.z = z; view.x = W / 2 - cx / 100 * W * z; view.y = H / 2 - cy / 100 * H * z;
   applyView(true);
   const vx = -view.x / (W * z), vy = -view.y / (H * z), m = CONFIG.pityRoom / z;
   lockBox = { z, vx, vy, x0: Math.max(0, vx - m), y0: Math.max(0, vy - m), x1: Math.min(1, vx + 1 / z + m), y1: Math.min(1, vy + 1 / z + m) };
   viewLocked = true; // from here the view can zoom in and out, but never beyond the hinted area
   applyView(true); // refresh the buttons now that the limits are set
+}
+function usePity() {
+  if (pityUsed || done || seconds < CONFIG.pitySeconds) return;
+  pityUsed = true;
+  const half = 50 / CONFIG.pityZoom * 0.6; // the answer lands somewhere inside the view, not in the exact centre
+  pityPos = { cx: puzzle.x + (Math.random() * 2 - 1) * half, cy: puzzle.y + (Math.random() * 2 - 1) * half };
+  showPityView(pityPos.cx, pityPos.cy);
   clicks += CONFIG.pityGuessCost;
+  saveState();
   $("clicks").textContent = clicks;
   $("score").textContent = score(clicks + 1, seconds);
-  $("hint").textContent = "The hidden image is somewhere in this part of the picture." + (CONFIG.pityGuessCost ? ` The hint cost ${CONFIG.pityGuessCost} guess.` : "");
+  $("hint").textContent = "The hidden image is somewhere in this part of the picture. You can look around a little beyond it, but not far." + (CONFIG.pityGuessCost ? ` The hint cost ${CONFIG.pityGuessCost} guess.` : "");
   updatePity();
 }
 
 /* ---------- Guessing ---------- */
 function guess(cx, cy) {
   if (done || !start) return;
-  if (locked) { $("hint").textContent = "Wait a moment before your next guess."; return; }
+  if (Date.now() < lockUntil) { $("hint").textContent = "Wait a moment before your next guess."; return; }
   const v = $("view"), b = v.getBoundingClientRect();
   const px = (cx - b.left) / b.width * 100, py = (cy - b.top) / b.height * 100;
   if (px < 0 || px > 100 || py < 0 || py > 100) return;
   clicks++; $("clicks").textContent = clicks;
+  saveState();
   $("score").textContent = score(clicks + 1, seconds);
   // Radius is a % of image width; compare in pixels so the hit area is round.
   const dx = (px - puzzle.x) / 100 * b.width, dy = (py - puzzle.y) / 100 * b.height;
   if (Math.hypot(dx, dy) <= puzzle.r / 100 * b.width) return found();
   wrong++;
   const wait = CONFIG.lockSeconds + CONFIG.lockIncrease * (wrong - 1);
-  locked = true; setTimeout(() => { locked = false; }, wait * 1000);
+  lockUntil = Date.now() + wait * 1000;
+  saveState();
   const m = document.createElement("div");
   m.className = "miss"; m.style.left = px + "%"; m.style.top = py + "%";
   v.appendChild(m); setTimeout(() => m.remove(), 1300);
@@ -244,10 +268,16 @@ function guess(cx, cy) {
 
 function build() {
   const stage = $("stage");
+  restore();
   const img = new Image();
   img.alt = "Daily puzzle";
   img.draggable = false;
-  img.onload = () => { startTimer(); updatePity(); };
+  img.onload = () => {
+    if (saved && saved.done) { seconds = saved.seconds; found(true); return; }
+    startTimer();
+    if (pityPos) showPityView(pityPos.cx, pityPos.cy);
+    updatePity();
+  };
   img.onerror = () => { $("hint").textContent = `The image could not be loaded from "${puzzle.image}". Check that this exact file name is in that folder.`; };
   img.src = puzzle.image;
   $("view").appendChild(img);
@@ -305,9 +335,9 @@ function hot(d) { // d = distance as % of image width
   return d < 8 ? "Very warm." : d < 20 ? "Getting closer." : "Cold. Look elsewhere.";
 }
 
-function found() {
+function found(restored) {
   done = true; clearInterval(timer);
-  seconds = Math.floor((Date.now() - start) / 1000);
+  if (!restored) { seconds = Math.floor((Date.now() - start) / 1000); saveState(); }
   $("time").textContent = fmt(seconds);
   const pts = score(clicks, seconds);
   $("score").textContent = pts;
